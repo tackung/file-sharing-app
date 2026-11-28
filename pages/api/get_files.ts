@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import { requireAllowedUser } from "@/libs/server/auth";
-import { Storage } from "@google-cloud/storage";
+import { Storage, type GetFilesOptions, type GetFilesResponse } from "@google-cloud/storage";
 import { normalizePath } from "./utils/path";
 import { getStorageRootPrefix } from "@/libs/server/storagePath";
 
@@ -29,37 +29,27 @@ export default async function handler(
     const storage = new Storage({ keyFilename: process.env.STORAGE_SA_KEY });
     const bucket = storage.bucket(bucketName);
     const prefix = `${getStorageRootPrefix()}${path}`;
-    const [myFiles, , apiResponse] = await bucket.getFiles({
-      prefix,
-      delimiter: "/",
-      autoPaginate: false,
-    });
-
-    const prefixes =
-      (apiResponse as { prefixes?: string[] } | undefined)?.prefixes || [];
+    let query: GetFilesOptions | null = { prefix, delimiter: "/", autoPaginate: false };
     const folderSet = new Set<string>();
-    prefixes.forEach((p) => {
-      folderSet.add(p.replace(prefix, ""));
-    });
+    const files = [];
 
-    // フォルダ内にファイル(.keepを含む)がある場合はファイルパスからもフォルダを抽出
-    myFiles.forEach((file) => {
-      const relative = file.name.replace(prefix, "");
-      const firstSlash = relative.indexOf("/");
-      if (firstSlash > 0) {
-        folderSet.add(relative.slice(0, firstSlash + 1));
+    while (query) {
+      const [page, nextQuery, apiResponse]: GetFilesResponse = await bucket.getFiles(query);
+      const prefixes = (apiResponse as { prefixes?: string[] } | undefined)?.prefixes ?? [];
+      prefixes.forEach((folder) => folderSet.add(folder.slice(prefix.length)));
+
+      for (const file of page) {
+        const name = file.name.slice(prefix.length);
+        const slash = name.indexOf("/");
+        if (slash >= 0) {
+          folderSet.add(name.slice(0, slash + 1));
+        } else if (name && name !== ".keep") {
+          files.push({ name, size: file.metadata.size, updated: file.metadata.updated });
+        }
       }
-    });
+      query = nextQuery ? { ...nextQuery, autoPaginate: false } : null;
+    }
     const folders = Array.from(folderSet);
-
-    const files = myFiles
-      .filter((file) => file.name !== prefix)
-      .map((file) => ({
-        name: file.name.replace(prefix, ""),
-        size: file.metadata.size,
-        updated: file.metadata.updated,
-      }))
-      .filter((file) => file.name !== ".keep");
 
     res.status(200).json({ folders, files });
   } catch (error) {

@@ -40,10 +40,13 @@ const useHomePage = () => {
     total: 0,
   });
   const [uploading, setUploading] = useState<boolean>(false);
+  const [pendingMutations, setPendingMutations] = useState(0);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [currentPath, setCurrentPath] = useState<string>("");
   const [newFolderName, setNewFolderName] = useState<string>("");
   const [folderNameError, setFolderNameError] = useState<string | null>(null);
+  const [listRevision, setListRevision] = useState(0);
+  const [listScope, setListScope] = useState<{ path: string; user: typeof user } | null>(null);
   const [loadingList, setLoadingList] = useState<boolean>(false);
   const [isFolderModalOpen, setIsFolderModalOpen] = useState<boolean>(false);
   const [currentPlayingFile, setCurrentPlayingFile] = useState<string | null>(
@@ -68,6 +71,7 @@ const useHomePage = () => {
 
   const fetchFileList = async (path = currentPath) => {
     if (!user) return;
+    setListRevision((value) => value + 1);
     const request = ++listRequestRef.current;
     setLoadingList(true);
     try {
@@ -77,12 +81,18 @@ const useHomePage = () => {
       if (response.ok) {
         const data = await response.json();
         if (request !== listRequestRef.current) return;
+        setListScope({ path, user });
         setFolders(data.folders || []);
         setFiles(data.files || []);
       } else {
-        console.error("Failed to fetch files");
+        throw new Error("Failed to fetch files");
       }
     } catch (error) {
+      if (request === listRequestRef.current) {
+        setListScope(null);
+        setFolders([]);
+        setFiles([]);
+      }
       console.error("Failed to fetch files", error);
     } finally {
       if (request === listRequestRef.current) setLoadingList(false);
@@ -320,7 +330,7 @@ const useHomePage = () => {
     setFilterText(value);
   };
 
-  const handlePlayAudio = async (filename: string) => {
+  const stopAudio = () => {
     const request = ++audioRequestRef.current;
     const previous = currentAudioRef.current;
     if (previous) {
@@ -333,6 +343,11 @@ const useHomePage = () => {
     }
     setCurrentPlayingFile(null);
     setLoadingAudioFile(null);
+    return request;
+  };
+
+  const handlePlayAudio = async (filename: string) => {
+    const request = stopAudio();
     if (currentPlayingFile === filename || loadingAudioFile === filename) return;
 
     setLoadingAudioFile(filename);
@@ -428,6 +443,7 @@ const useHomePage = () => {
   };
 
   const deleteFile = async (fileName: string) => {
+    setPendingMutations((count) => count + 1);
     try {
       const encodedFilename = encodeURIComponent(fileName);
       const response = await apiFetch(
@@ -445,6 +461,8 @@ const useHomePage = () => {
       }
     } catch (error) {
       console.error("削除中にエラーが発生しました", error);
+    } finally {
+      setPendingMutations((count) => count - 1);
     }
   };
 
@@ -466,6 +484,7 @@ const useHomePage = () => {
       setFolderNameError("フォルダ名を入力してください");
       return;
     }
+    setPendingMutations((count) => count + 1);
     try {
       const response = await apiFetch("/api/folders", {
         method: "POST",
@@ -500,10 +519,13 @@ const useHomePage = () => {
       fetchFileList();
     } catch (error) {
       console.error("フォルダ作成に失敗しました", error);
+    } finally {
+      setPendingMutations((count) => count - 1);
     }
   };
 
   const deleteFolder = async (folderPath: string) => {
+    setPendingMutations((count) => count + 1);
     try {
       const response = await apiFetch(
         `/api/folders?path=${encodeURIComponent(folderPath)}`,
@@ -517,6 +539,8 @@ const useHomePage = () => {
       fetchFileList();
     } catch (error) {
       console.error("フォルダ削除に失敗しました", error);
+    } finally {
+      setPendingMutations((count) => count - 1);
     }
   };
 
@@ -576,10 +600,13 @@ const useHomePage = () => {
     uploadStatus,
     uploading,
     downloading,
+    pendingMutations,
     currentPath,
     newFolderName,
     folderNameError,
     loadingList,
+    listRevision,
+    canSelectFiles: !loadingList && listScope?.path === currentPath && listScope.user === user,
     isFolderModalOpen,
     currentPlayingFile,
     loadingAudioFile,
@@ -593,6 +620,7 @@ const useHomePage = () => {
     handleRemoveSelectedFile,
     handleUpload,
     handlePlayAudio,
+    stopAudio,
     handleDownload,
     handleDeleteClick,
     handleDeleteFolderClick,

@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faFolderOpen } from "@fortawesome/free-solid-svg-icons";
 import Header from "@/components/Header";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Breadcrumbs from "@/components/home/Breadcrumbs";
@@ -5,6 +8,8 @@ import UploadActions from "@/components/home/UploadActions";
 import UploadProgress from "@/components/home/UploadProgress";
 import FolderGrid from "@/components/home/FolderGrid";
 import FileGrid from "@/components/home/FileGrid";
+import MoveFilesModal from "@/components/home/MoveFilesModal";
+import useFileMoveSelection from "@/hooks/useFileMoveSelection";
 import FolderModal from "@/components/home/FolderModal";
 import { logout } from "@/libs/auth";
 import useHomePage from "@/hooks/useHomePage";
@@ -22,10 +27,13 @@ const Home: React.FC = () => {
     uploadStatus,
     uploading,
     downloading,
+    pendingMutations,
     currentPath,
     newFolderName,
     folderNameError,
     loadingList,
+    listRevision,
+    canSelectFiles,
     isFolderModalOpen,
     currentPlayingFile,
     loadingAudioFile,
@@ -39,6 +47,7 @@ const Home: React.FC = () => {
     handleRemoveSelectedFile,
     handleUpload,
     handlePlayAudio,
+    stopAudio,
     handleDownload,
     handleDeleteClick,
     handleDeleteFolderClick,
@@ -58,6 +67,19 @@ const Home: React.FC = () => {
     formatFileSize,
     convertToJST,
   } = useHomePage();
+
+  const userId = user?.id;
+  const selection = useFileMoveSelection(
+    JSON.stringify([userId, currentPath, listRevision, filterText]),
+    displayFiles
+  );
+  const [move, setMove] = useState<{ source: string; names: string[] } | null>(null);
+  const moveDisabled = !canSelectFiles || selection.names.size === 0 ||
+    uploading || pendingMutations > 0 || !!move;
+
+  useEffect(() => {
+    setMove(null);
+  }, [userId, currentPath]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100 text-slate-800">
@@ -147,6 +169,45 @@ const Home: React.FC = () => {
                 ※ステレオ(2ch)wavファイルはブラウザ再生できません
               </p>
             </div>
+            {user && (
+              <div
+                role="group"
+                aria-label="ファイル選択と移動"
+                className={`my-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm sm:px-4 ${
+                  selection.names.size > 0
+                    ? "sticky top-2 z-10 border-blue-200 bg-blue-50"
+                    : "border-slate-200 bg-slate-50"
+                }`}
+              >
+                <span aria-live="polite" className="font-medium text-slate-700">
+                  {selection.names.size > 0
+                    ? `${selection.names.size}件を選択中`
+                    : "移動するファイルを選択"}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={selection.selectAll}
+                    disabled={!canSelectFiles || displayFiles.length === 0 || selection.names.size === displayFiles.length}
+                    title="表示中のファイルをすべて選択"
+                    className="min-h-11 cursor-pointer rounded-lg px-2 text-slate-700 hover:bg-white focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-default disabled:text-slate-500">
+                    全選択
+                  </button>
+                  {selection.names.size > 0 && (
+                    <button type="button" onClick={selection.clear}
+                      className="min-h-11 cursor-pointer rounded-lg px-2 text-slate-700 hover:bg-white focus-visible:ring-2 focus-visible:ring-blue-600">
+                      選択を解除
+                    </button>
+                  )}
+                  <button type="button" aria-disabled={moveDisabled}
+                    onClick={() => {
+                      if (!moveDisabled) setMove({ source: currentPath, names: Array.from(selection.names) });
+                    }}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-blue-700 px-3 font-semibold text-white hover:bg-blue-800 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 aria-disabled:cursor-default aria-disabled:bg-slate-200 aria-disabled:text-slate-600">
+                    <FontAwesomeIcon icon={faFolderOpen} className="h-4 w-4" />
+                    移動先を選ぶ
+                  </button>
+                </div>
+              </div>
+            )}
             <FileGrid
               files={displayFiles}
               loading={loadingList}
@@ -160,6 +221,7 @@ const Home: React.FC = () => {
               onPlayAudio={handlePlayAudio}
               onDownload={handleDownload}
               onDelete={handleDeleteClick}
+              moveSelection={canSelectFiles ? selection : undefined}
             />
           </section>
         </div>
@@ -172,6 +234,23 @@ const Home: React.FC = () => {
             confirmLabel={confirmDialog.confirmLabel}
             cancelLabel={confirmDialog.cancelLabel}
             variant={confirmDialog.variant}
+          />
+        )}
+
+        {move && user && move.source === currentPath && (
+          <MoveFilesModal
+            key={user.id}
+            source={move.source}
+            names={move.names}
+            onClose={() => setMove(null)}
+            onStart={() => {
+              if ((currentPlayingFile && move.names.includes(currentPlayingFile)) ||
+                  (loadingAudioFile && move.names.includes(loadingAudioFile))) stopAudio();
+            }}
+            onFinish={() => {
+              selection.clear();
+              void fetchFileList();
+            }}
           />
         )}
 
