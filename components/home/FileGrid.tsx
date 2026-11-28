@@ -26,6 +26,10 @@ export interface FileGridProps {
   convertToJST: (dateString: string) => string;
   onPlayAudio: (filename: string) => void;
   onDownload: (filename: string) => void;
+  moveSelection?: {
+    names: ReadonlySet<string>;
+    toggle: (name: string) => void;
+  };
   onDelete: (filename: string) => void;
   imagePreview?: ImagePreviewController;
 }
@@ -43,6 +47,7 @@ const FileGrid: React.FC<FileGridProps> = ({
   onPlayAudio,
   onDownload,
   onDelete,
+  moveSelection,
   imagePreview,
 }) => {
   if (loading) {
@@ -67,11 +72,12 @@ const FileGrid: React.FC<FileGridProps> = ({
       {files.map((file) => (
         <div
           key={JSON.stringify([file.name, file.updated])}
-          className="rounded-xl border border-white/60 bg-gradient-to-br from-white to-slate-50 shadow-sm hover:shadow-md transition-shadow p-4 space-y-3"
+          className={`space-y-3 rounded-xl border p-4 motion-safe:transition-colors ${
+            moveSelection?.names.has(file.name)
+              ? "border-blue-600 bg-blue-50 ring-1 ring-inset ring-blue-600"
+              : "border-slate-200 bg-white"
+          }`}
         >
-          {isImage(file.name) && imagePreview && (
-            <ImageThumbnail file={file} preview={imagePreview} />
-          )}
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-12 w-12 shrink-0 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center shadow-inner">
               <FontAwesomeIcon
@@ -79,7 +85,7 @@ const FileGrid: React.FC<FileGridProps> = ({
                 className="h-5 w-5 shrink-0"
               />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               {isImage(file.name) && imagePreview ? (
                 <button
                   type="button"
@@ -94,7 +100,28 @@ const FileGrid: React.FC<FileGridProps> = ({
                 {formatFileSize(parseInt(file.size, 10))}
               </p>
             </div>
+            {moveSelection && (
+              <label
+                title={
+                  moveSelection.names.has(file.name)
+                    ? "選択を解除"
+                    : "移動するファイルを選択"
+                }
+                className="-mt-1.5 flex h-11 w-7 shrink-0 cursor-pointer items-center justify-center self-start rounded-lg hover:bg-blue-100"
+              >
+                <input
+                  type="checkbox"
+                  checked={moveSelection.names.has(file.name)}
+                  onChange={() => moveSelection.toggle(file.name)}
+                  aria-label={`${file.name} を移動対象に選択`}
+                  className="h-5 w-5 cursor-pointer accent-blue-700 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                />
+              </label>
+            )}
           </div>
+          {isImage(file.name) && imagePreview && (
+            <ImageThumbnail file={file} preview={imagePreview} />
+          )}
           <p className="text-xs text-slate-500">
             アップロード日時: {convertToJST(file.updated)}
           </p>
@@ -145,8 +172,8 @@ const FileGrid: React.FC<FileGridProps> = ({
                   ? currentPlayingFile === file.name
                     ? "Stop"
                     : loadingAudioFile === file.name
-                    ? "Loading..."
-                    : "Play"
+                      ? "Loading..."
+                      : "Play"
                   : ""}
               </span>
             </button>
