@@ -10,8 +10,11 @@ import {
 import { TailSpin, ThreeDots } from "react-loader-spinner";
 import { FileData } from "@/hooks/useHomePage";
 import { IconDefinition } from "@fortawesome/fontawesome-svg-core";
+import { isImage } from "@/libs/fileMeta";
+import type { ImagePreviewController } from "@/hooks/useImagePreview";
+import ImageThumbnail from "./ImageThumbnail";
 
-interface Props {
+export interface FileGridProps {
   files: FileData[];
   loading: boolean;
   currentPlayingFile: string | null;
@@ -28,9 +31,10 @@ interface Props {
     toggle: (name: string) => void;
   };
   onDelete: (filename: string) => void;
+  imagePreview?: ImagePreviewController;
 }
 
-const FileGrid: React.FC<Props> = ({
+const FileGrid: React.FC<FileGridProps> = ({
   files,
   loading,
   currentPlayingFile,
@@ -44,6 +48,7 @@ const FileGrid: React.FC<Props> = ({
   onDownload,
   onDelete,
   moveSelection,
+  imagePreview,
 }) => {
   if (loading) {
     return (
@@ -66,7 +71,7 @@ const FileGrid: React.FC<Props> = ({
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {files.map((file) => (
         <div
-          key={file.name}
+          key={JSON.stringify([file.name, file.updated])}
           className={`space-y-3 rounded-xl border p-4 motion-safe:transition-colors ${
             moveSelection?.names.has(file.name)
               ? "border-blue-600 bg-blue-50 ring-1 ring-inset ring-blue-600"
@@ -81,9 +86,16 @@ const FileGrid: React.FC<Props> = ({
               />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-base font-semibold text-slate-800 truncate">
-                {file.name}
-              </p>
+              {isImage(file.name) && imagePreview ? (
+                <button
+                  type="button"
+                  onClick={() => imagePreview.openImage(file)}
+                  className="block max-w-full truncate text-left text-base font-semibold text-blue-700 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500"
+                  title={file.name}
+                >{file.name}</button>
+              ) : (
+                <p className="text-base font-semibold text-slate-800 truncate">{file.name}</p>
+              )}
               <p className="text-xs text-slate-500">
                 {formatFileSize(parseInt(file.size, 10))}
               </p>
@@ -107,43 +119,53 @@ const FileGrid: React.FC<Props> = ({
               </label>
             )}
           </div>
+          {isImage(file.name) && imagePreview && (
+            <ImageThumbnail file={file} preview={imagePreview} />
+          )}
           <p className="text-xs text-slate-500">
             アップロード日時: {convertToJST(file.updated)}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={
-                isAudio(file.name) ? () => onPlayAudio(file.name) : undefined
-              }
-              disabled={!isAudio(file.name)}
-              aria-label={
-                isAudio(file.name)
-                  ? currentPlayingFile === file.name
-                    ? "Stop audio"
-                    : "Play audio"
-                  : "File"
-              }
-              className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors ${
-                isAudio(file.name)
-                  ? currentPlayingFile === file.name
-                    ? "bg-blue-700 text-white"
-                    : "bg-blue-500 text-white hover:bg-blue-600"
-                  : "bg-slate-200 text-slate-400 cursor-not-allowed"
-              }`}
-            >
-              {isAudio(file.name) && loadingAudioFile === file.name ? (
-                <ThreeDots color="#0f172a" height={20} width={20} />
-              ) : (
-                <FontAwesomeIcon
-                  icon={
-                    isAudio(file.name)
-                      ? currentPlayingFile === file.name
-                        ? faPause
-                        : faPlay
-                      : faFile
-                  }
-                  className="h-3"
-                />
+            {isImage(file.name) && imagePreview ? (
+              <button
+                type="button"
+                onClick={() => imagePreview.openImage(file)}
+                className="inline-flex items-center rounded-lg bg-blue-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500"
+              >View</button>
+            ) : (
+              <button
+                onClick={
+                  isAudio(file.name) ? () => onPlayAudio(file.name) : undefined
+                }
+                disabled={!isAudio(file.name)}
+                aria-label={
+                  isAudio(file.name)
+                    ? currentPlayingFile === file.name
+                      ? "Stop audio"
+                      : "Play audio"
+                    : "File"
+                }
+                className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors ${
+                  isAudio(file.name)
+                    ? currentPlayingFile === file.name
+                      ? "bg-blue-700 text-white"
+                      : "bg-blue-500 text-white hover:bg-blue-600"
+                    : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                }`}
+              >
+                {isAudio(file.name) && loadingAudioFile === file.name ? (
+                  <ThreeDots color="#0f172a" height={20} width={20} />
+                ) : (
+                  <FontAwesomeIcon
+                    icon={
+                      isAudio(file.name)
+                        ? currentPlayingFile === file.name
+                          ? faPause
+                          : faPlay
+                        : faFile
+                    }
+                    className="h-3"
+                  />
               )}
               <span>
                 {isAudio(file.name)
@@ -155,6 +177,7 @@ const FileGrid: React.FC<Props> = ({
                   : ""}
               </span>
             </button>
+            )}
             <button
               onClick={() => onDownload(file.name)}
               aria-label="Download file"

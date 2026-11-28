@@ -7,7 +7,7 @@ import Breadcrumbs from "@/components/home/Breadcrumbs";
 import UploadActions from "@/components/home/UploadActions";
 import UploadProgress from "@/components/home/UploadProgress";
 import FolderGrid from "@/components/home/FolderGrid";
-import FileGrid from "@/components/home/FileGrid";
+import ImageFileBrowser from "@/components/home/ImageFileBrowser";
 import MoveFilesModal from "@/components/home/MoveFilesModal";
 import useFileMoveSelection from "@/hooks/useFileMoveSelection";
 import FolderModal from "@/components/home/FolderModal";
@@ -208,8 +208,10 @@ const Home: React.FC = () => {
                 </div>
               </div>
             )}
-            <FileGrid
-              files={displayFiles}
+            <ImageFileBrowser
+              key={JSON.stringify([user?.id ?? null, currentPath, listRevision, loadingList])}
+              currentPath={currentPath}
+              files={user ? displayFiles : []}
               loading={loadingList}
               currentPlayingFile={currentPlayingFile}
               loadingAudioFile={loadingAudioFile}
