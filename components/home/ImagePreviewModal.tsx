@@ -1,3 +1,4 @@
+import usePreviewDialog from "@/hooks/usePreviewDialog";
 import { useEffect, useId, useRef } from "react";
 import type { FileData } from "@/hooks/useHomePage";
 import type { ImagePreviewController } from "@/hooks/useImagePreview";
@@ -12,12 +13,11 @@ interface Props {
 }
 
 export default function ImagePreviewModal({ file, preview, currentIndex, imageCount, onNavigate }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
   const previousButton = useRef<HTMLButtonElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const { closeImage } = preview;
+  const { dialog, closeButton, onBackdropClick } = usePreviewDialog(closeImage);
   const hasPrevious = currentIndex > 0;
   const hasNext = currentIndex < imageCount - 1;
   const navigate = (direction: -1 | 1) => {
@@ -32,29 +32,13 @@ export default function ImagePreviewModal({ file, preview, currentIndex, imageCo
   };
 
   useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const previousFocus = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    // Native modal dialogs make the rest of the page inert and contain Tab focus.
-    element.showModal();
-    closeButton.current?.focus();
-    document.body.style.overflow = "hidden";
-    return () => {
-      element.close();
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
-    };
-  }, []);
-
-  useEffect(() => {
     // Reaching either end must not leave keyboard focus on a disabled button.
     const focused = document.activeElement;
     if ((!hasPrevious && focused === previousButton.current) ||
         (!hasNext && focused === nextButton.current)) {
       closeButton.current?.focus({ preventScroll: true });
     }
-  }, [hasPrevious, hasNext]);
+  }, [closeButton, hasPrevious, hasNext]);
 
   return (
     <dialog
@@ -69,11 +53,7 @@ export default function ImagePreviewModal({ file, preview, currentIndex, imageCo
           navigate(event.key === "ArrowLeft" ? -1 : 1);
         }
       }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) closeImage();
-      }}
+      onClick={onBackdropClick}
       className="m-auto w-[calc(100%_-_2rem)] max-w-5xl max-h-[90dvh] overflow-auto rounded-2xl bg-white p-4 text-slate-800 shadow-xl backdrop:bg-slate-900/70 sm:p-6"
     >
       <div className="mb-4 flex items-center justify-between gap-4">

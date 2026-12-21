@@ -3,6 +3,7 @@ import { requireAllowedUser } from "@/libs/server/auth";
 import { Storage, type GetFilesOptions, type GetFilesResponse } from "@google-cloud/storage";
 import { normalizePath } from "./utils/path";
 import { getStorageRootPrefix } from "@/libs/server/storagePath";
+import { isVideo } from "@/libs/fileMeta";
 
 export default async function handler(
   req: NextApiRequest,
@@ -44,7 +45,11 @@ export default async function handler(
         if (slash >= 0) {
           folderSet.add(name.slice(0, slash + 1));
         } else if (name && name !== ".keep") {
-          files.push({ name, size: file.metadata.size, updated: file.metadata.updated });
+          const { size, updated, generation } = file.metadata;
+          files.push({
+            name, size, updated,
+            generation: isVideo(name) && generation != null ? String(generation) : undefined,
+          });
         }
       }
       query = nextQuery ? { ...nextQuery, autoPaginate: false } : null;

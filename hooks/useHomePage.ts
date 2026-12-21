@@ -1,3 +1,4 @@
+import useFileUpload from "./useFileUpload";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/auth";
@@ -9,6 +10,7 @@ export interface FileData {
   name: string;
   size: string;
   updated: string;
+  generation?: string;
 }
 
 export interface DialogConfig {
@@ -25,21 +27,9 @@ type SortKey = "name" | "updated";
 const useHomePage = () => {
   const user = useAuth();
   const router = useRouter();
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [files, setFiles] = useState<FileData[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
   const [confirmDialog, setConfirmDialog] = useState<DialogConfig | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [uploadStatus, setUploadStatus] = useState<{
-    currentFileName: string | null;
-    currentIndex: number;
-    total: number;
-  }>({
-    currentFileName: null,
-    currentIndex: 0,
-    total: 0,
-  });
-  const [uploading, setUploading] = useState<boolean>(false);
   const [pendingMutations, setPendingMutations] = useState(0);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [currentPath, setCurrentPath] = useState<string>("");
@@ -60,7 +50,6 @@ const useHomePage = () => {
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioRequestRef = useRef(0);
   const listRequestRef = useRef(0);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderNameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -139,162 +128,11 @@ const useHomePage = () => {
     setConfirmDialog(null);
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (files && files.length > 0) {
-      const fileArray = Array.from(files);
-      setSelectedFiles((prev) => {
-        const existingNames = new Set(prev.map((file) => file.name));
-        const newFiles = fileArray.filter(
-          (file) => !existingNames.has(file.name)
-        );
-        return [...prev, ...newFiles];
-      });
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-    }
-  };
-
-  const handleRemoveSelectedFile = (fileName: string) => {
-    setSelectedFiles((prev) => prev.filter((file) => file.name !== fileName));
-  };
-
-  const performUpload = async (uploadTargets: File[]) => {
-    if (uploadTargets.length === 0) return;
-    setUploading(true);
-    setUploadProgress(0);
-    setUploadStatus({
-      currentFileName: uploadTargets[0].name,
-      currentIndex: 0,
-      total: uploadTargets.length,
-    });
-
-    try {
-      for (let i = 0; i < uploadTargets.length; i++) {
-        const file = uploadTargets[i];
-        setUploadStatus({
-          currentFileName: file.name,
-          currentIndex: i,
-          total: uploadTargets.length,
-        });
-        setUploadProgress(0);
-
-        const response = await apiFetch("/api/generate_upload_url", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fileName: file.name,
-            contentType: file.type,
-            path: currentPath,
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`${file.name} のアップロードURL取得に失敗しました`);
-        }
-
-        const { url } = await response.json();
-
-        const uploadResult = await new Promise<boolean>((resolve) => {
-          const xhr = new XMLHttpRequest();
-          xhr.open("PUT", url, true);
-          xhr.setRequestHeader("Content-Type", file.type);
-          xhr.timeout = 600000; // 600,000ms = 10min
-
-          xhr.upload.onprogress = (event) => {
-            if (event.lengthComputable) {
-              const percentComplete = (event.loaded / event.total) * 100;
-              setUploadProgress(percentComplete);
-            }
-          };
-
-          xhr.onload = () => {
-            if (xhr.status === 200) {
-              resolve(true);
-            } else {
-              resolve(false);
-            }
-          };
-
-          xhr.onerror = () => {
-            resolve(false);
-          };
-
-          xhr.ontimeout = () => {
-            resolve(false);
-          };
-
-          xhr.send(file);
-        });
-
-        if (!uploadResult) {
-          throw new Error(`${file.name} のアップロードに失敗しました`);
-        }
-      }
-
-      alert("ファイルがアップロードされました！");
-      setSelectedFiles([]);
-      setUploadProgress(0);
-      setUploadStatus({ currentFileName: null, currentIndex: 0, total: 0 });
-      fetchFileList();
-    } catch (error) {
-      console.log("アップロード中にエラーが発生しました", error);
-      const message =
-        error instanceof Error
-          ? error.message
-          : "アップロード中にエラーが発生しました";
-      alert(message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleUpload = async () => {
-    if (selectedFiles.length === 0) {
-      alert("ファイルを選択してください");
-      return;
-    }
-
-    const existingNames = new Set(files.map((f) => f.name));
-    const duplicateFiles = selectedFiles.filter((file) =>
-      existingNames.has(file.name)
-    );
-
-    const uploadWithoutDuplicates = () => {
-      const targets = selectedFiles.filter(
-        (file) => !existingNames.has(file.name)
-      );
-      if (targets.length === 0) {
-        alert("すべて同名ファイルのためアップロードを中止しました");
-        return;
-      }
-      performUpload(targets);
-    };
-
-    if (duplicateFiles.length > 0) {
-      const duplicateList = duplicateFiles
-        .map((file) => `・${file.name}`)
-        .join("\n");
-      openConfirm({
-        message: `同じフォルダに以下のファイルが存在します。\n${duplicateList}\n\n上書きしてアップロードしますか？`,
-        confirmLabel: "上書きしてアップロード",
-        cancelLabel: "重複をスキップ",
-        variant: "primary",
-        onConfirm: () => {
-          closeConfirm();
-          performUpload(selectedFiles);
-        },
-        onCancel: () => {
-          closeConfirm();
-          uploadWithoutDuplicates();
-        },
-      });
-      return;
-    }
-
-    await performUpload(selectedFiles);
-  };
+  const canSelectFiles = !!user && !loadingList && listScope?.path === currentPath && listScope.user === user;
+  const upload = useFileUpload({
+    userId: user?.id, currentPath, files, canUpload: canSelectFiles,
+    confirm: setConfirmDialog, refresh: fetchFileList,
+  });
 
   const displayFiles = useMemo(() => {
     const keyword = filterText.trim().toLowerCase();
@@ -592,13 +430,10 @@ const useHomePage = () => {
   return {
     user,
     breadcrumbs,
-    selectedFiles,
+    ...upload,
     files,
     folders,
     confirmDialog,
-    uploadProgress,
-    uploadStatus,
-    uploading,
     downloading,
     pendingMutations,
     currentPath,
@@ -606,19 +441,15 @@ const useHomePage = () => {
     folderNameError,
     loadingList,
     listRevision,
-    canSelectFiles: !loadingList && listScope?.path === currentPath && listScope.user === user,
+    canSelectFiles,
     isFolderModalOpen,
     currentPlayingFile,
     loadingAudioFile,
     sortKey,
     sortDirection,
     filterText,
-    fileInputRef,
     folderNameInputRef,
     displayFiles,
-    handleFileChange,
-    handleRemoveSelectedFile,
-    handleUpload,
     handlePlayAudio,
     stopAudio,
     handleDownload,
