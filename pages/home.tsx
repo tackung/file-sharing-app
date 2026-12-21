@@ -20,10 +20,10 @@ const Home: React.FC = () => {
     user,
     breadcrumbs,
     selectedFiles,
-    files,
     folders,
     confirmDialog,
-    uploadProgress,
+    resumeUpload,
+    cancelUpload,
     uploadStatus,
     uploading,
     downloading,
@@ -41,7 +41,6 @@ const Home: React.FC = () => {
     sortDirection,
     filterText,
     displayFiles,
-    fileInputRef,
     folderNameInputRef,
     handleFileChange,
     handleRemoveSelectedFile,
@@ -88,22 +87,20 @@ const Home: React.FC = () => {
         <Breadcrumbs breadcrumbs={breadcrumbs} onNavigate={setCurrentPath} />
 
         <UploadActions
-          currentPath={currentPath}
+          currentPath={uploadStatus?.path ?? currentPath}
+          canUpload={canSelectFiles}
           selectedFiles={selectedFiles}
           uploading={uploading}
           onUpload={handleUpload}
           onFileChange={handleFileChange}
-          fileInputRef={fileInputRef}
           onOpenFolderModal={openFolderModal}
           onReload={() => fetchFileList()}
           onRemoveSelectedFile={handleRemoveSelectedFile}
         />
 
-        <UploadProgress
-          uploading={uploading}
-          uploadStatus={uploadStatus}
-          uploadProgress={uploadProgress}
-        />
+        {uploadStatus && (
+          <UploadProgress status={uploadStatus} onResume={resumeUpload} onCancel={cancelUpload} />
+        )}
 
         <div className="space-y-6">
           <section className="bg-white/80 backdrop-blur border border-white/60 rounded-xl shadow-sm p-5">
@@ -221,6 +218,7 @@ const Home: React.FC = () => {
               formatFileSize={formatFileSize}
               convertToJST={convertToJST}
               onPlayAudio={handlePlayAudio}
+              stopAudio={stopAudio}
               onDownload={handleDownload}
               onDelete={handleDeleteClick}
               moveSelection={canSelectFiles ? selection : undefined}

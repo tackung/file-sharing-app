@@ -8,9 +8,9 @@ interface Props {
   currentPath: string;
   selectedFiles: File[];
   uploading: boolean;
+  canUpload: boolean;
   onUpload: () => void;
   onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  fileInputRef: React.RefObject<HTMLInputElement>;
   onOpenFolderModal: () => void;
   onReload: () => void;
   onRemoveSelectedFile: (fileName: string) => void;
@@ -20,28 +20,30 @@ const UploadActions: React.FC<Props> = ({
   currentPath,
   selectedFiles,
   uploading,
+  canUpload,
   onUpload,
   onFileChange,
-  fileInputRef,
   onOpenFolderModal,
   onReload,
   onRemoveSelectedFile,
 }) => {
-  const selectedCount = selectedFiles.length;
+  const ready = canUpload && selectedFiles.length > 0 && !uploading;
 
   return (
     <div className="bg-white/80 backdrop-blur rounded-xl shadow-sm border border-white/60 p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-xs text-slate-500">アップロード先</p>
-          <p className="text-base font-semibold text-slate-800">
+          <p className="break-all text-base font-semibold text-slate-800">
             {getFolderDisplayPath(currentPath)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor="file-upload"
-            className="inline-flex items-center gap-2 cursor-pointer rounded-full bg-blue-600 text-white px-4 py-2 text-sm shadow-sm hover:bg-blue-700 transition-colors"
+            className={`inline-flex items-center gap-2 rounded-full text-white px-4 py-2 text-sm shadow-sm focus-within:ring-2 focus-within:ring-blue-400 ${
+              uploading ? "bg-slate-400 cursor-not-allowed" : "cursor-pointer bg-blue-600 hover:bg-blue-700"
+            }`}
           >
             <FontAwesomeIcon icon={faFile} className="h-4" />
             <span>ファイルを選択</span>
@@ -50,17 +52,17 @@ const UploadActions: React.FC<Props> = ({
               name="file-upload"
               type="file"
               className="sr-only"
-              ref={fileInputRef}
               onChange={onFileChange}
               multiple
-              accept=".wav,.mp3,.zip,.png,.pdf,.jpg,.jpeg"
+              disabled={uploading}
+              accept=".wav,.mp3,.zip,.png,.pdf,.jpg,.jpeg,.mp4,.mov"
             />
           </label>
           <button
             onClick={onUpload}
-            disabled={selectedCount === 0 || uploading}
+            disabled={!ready}
             className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition-colors ${
-              selectedCount > 0 && !uploading
+              ready
                 ? "bg-blue-500 text-white hover:bg-blue-600"
                 : "bg-slate-200 text-slate-400 cursor-not-allowed"
             }`}
@@ -85,7 +87,7 @@ const UploadActions: React.FC<Props> = ({
       </div>
       <SelectedFiles
         selectedFiles={selectedFiles}
-        onRemove={onRemoveSelectedFile}
+        onRemove={uploading ? undefined : onRemoveSelectedFile}
       />
     </div>
   );

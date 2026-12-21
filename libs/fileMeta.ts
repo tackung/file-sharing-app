@@ -3,6 +3,7 @@ import {
   faFileArchive,
   faFileAudio,
   faFileImage,
+  faFileVideo,
 } from "@fortawesome/free-solid-svg-icons";
 import { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 
@@ -15,7 +16,15 @@ export const getImageContentType = (filename: string): string | undefined => {
 
 export const isImage = (filename: string) => Boolean(getImageContentType(filename));
 
+export function getVideoContentType(filename: string) {
+  if (/\.mp4$/i.test(filename)) return "video/mp4";
+  if (/\.mov$/i.test(filename)) return "video/quicktime";
+}
+
+export const isVideo = (filename: string) => Boolean(getVideoContentType(filename));
+
 export const getFileIcon = (filename: string): IconDefinition => {
+  if (isVideo(filename)) return faFileVideo;
   const extension = filename.split(".").pop()?.toLowerCase();
   switch (extension) {
     case "wav":
